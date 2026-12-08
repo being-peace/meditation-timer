@@ -15,6 +15,7 @@ The tests use Node's built-in test runner and need no installed dependencies.
 - Add sections with the slider; confirm the page stays top-aligned, quick-duration buttons remain under the duration slider, Start stays above the editor table, and the editor is at the bottom.
 - Confirm each relative input starts blank with placeholder `1`; blank inputs behave as weight one. Entering minutes clears the relative value and shows `---` in its place.
 - Set a relative weight to `12`, change the section count, and confirm the value remains visible and the calculated duration still uses that weight.
+- Confirm displayed non-integer durations and section weights round to one decimal place while integer displays have no decimal; calculations and generated URLs retain precision.
 - Enter zero or explicit minutes above the sit total; confirm the error is readable and Start does not begin the timer.
 - Press `Enter` to start, `+`/`-` to change the section count, `Left`/`Right` to change duration by one minute, and `Page Down`/`Page Up` to change it by ten minutes. Confirm shortcuts do not interfere with typing in fields.
 - Start a multi-section session, pause and resume, and confirm elapsed time is preserved.

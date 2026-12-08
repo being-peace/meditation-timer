@@ -273,7 +273,7 @@
             duration = minutes;
             totalSeconds = duration * 60;
             document.getElementById('durationSlider').value = Math.max(1, Math.min(60, duration));
-            document.getElementById('selectedTime').innerText = formatNumber(duration);
+            document.getElementById('selectedTime').innerText = TimerLogic.formatDisplayNumber(duration);
             updateSectionInputs();
             updateURL();
         }
@@ -324,7 +324,9 @@
             sectionSpecs.slice(0, activeSectionCount).forEach((section, index) => {
                 const row = document.createElement('tr');
                 const relativeValue = TimerLogic.relativeInputValue(section);
-                const minuteValue = section.minutes === null ? '' : section.minutes;
+                const minuteValue = section.minutes === null
+                    ? ''
+                    : TimerLogic.formatDisplayNumber(section.minutes);
                 row.innerHTML = `<td>${index + 1}</td>
                     <td><input type="number" min="0" step="any" aria-label="Section ${index + 1} relative weight" value="${relativeValue}" placeholder="${section.minutes === null ? '1' : '---'}"></td>
                     <td><input type="number" min="0" step="any" aria-label="Section ${index + 1} minutes" value="${minuteValue}"></td>`;
@@ -351,6 +353,16 @@
                     updateSectionInputs();
                     updateURL();
                 });
+                relativeInput.addEventListener('blur', () => {
+                    if (relativeInput.value !== '') {
+                        relativeInput.value = TimerLogic.formatDisplayNumber(Number(relativeInput.value));
+                    }
+                });
+                minutesInput.addEventListener('blur', () => {
+                    if (minutesInput.value !== '') {
+                        minutesInput.value = TimerLogic.formatDisplayNumber(Number(minutesInput.value));
+                    }
+                });
                 body.appendChild(row);
             });
             table.appendChild(body);
@@ -368,7 +380,7 @@
                 const minutesInput = row.cells[2].querySelector('input');
                 relativeInput.placeholder = sectionSpecs[index].minutes === null ? '1' : '---';
                 minutesInput.placeholder = sectionSpecs[index].minutes === null && !error
-                    ? `${formatNumber(sectionDurations[index] / 60)} min`
+                    ? `${TimerLogic.formatDisplayNumber(sectionDurations[index] / 60)} min`
                     : '---';
             });
             renderTimeline(0);
@@ -400,7 +412,7 @@
 
         function initializeSettings() {
             document.getElementById('durationSlider').value = Math.max(1, Math.min(60, duration));
-            document.getElementById('selectedTime').innerText = formatNumber(duration);
+            document.getElementById('selectedTime').innerText = TimerLogic.formatDisplayNumber(duration);
             renderSectionInputs();
             updateSectionInputs();
             updateURL();

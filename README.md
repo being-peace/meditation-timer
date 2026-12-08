@@ -20,6 +20,8 @@ In the detailed form, values without `m` are relative weights; values ending in 
 
 The section slider selects one to five sections. URL links can specify more than five. While meditating, the timer shows each section's length, interval-bell time, and whether it is past, current, or upcoming. Elapsed time is calculated from the meditation start time, so background-tab timer throttling does not shift bell times.
 
+Displayed decimal values are rounded to one decimal place; whole numbers are shown without a decimal. Calculations and URL values retain their full precision.
+
 ## Keyboard shortcuts
 
 While the settings are visible, press `Enter` to start, `+`/`-` to add or remove a section, `Left`/`Right` to subtract or add one minute, and `Page Down`/`Page Up` to subtract or add ten minutes. Shortcuts are ignored while typing in form fields.

@@ -58,8 +58,12 @@
 
     function relativeInputValue(section) {
         return section.minutes === null && section.relative !== null && section.relative !== 1
-            ? section.relative
+            ? formatDisplayNumber(section.relative)
             : '';
+    }
+
+    function formatDisplayNumber(value) {
+        return Number.isInteger(value) ? String(value) : value.toFixed(1);
     }
 
     function getHotkeyAction(key) {
@@ -117,6 +121,7 @@
     return {
         allocateSectionSeconds,
         collectCrossedBells,
+        formatDisplayNumber,
         getHotkeyAction,
         parseTimerURL,
         relativeInputValue,

@@ -3,6 +3,7 @@ const test = require('node:test');
 const {
     allocateSectionSeconds,
     collectCrossedBells,
+    formatDisplayNumber,
     getHotkeyAction,
     parseTimerURL,
     relativeInputValue,
@@ -98,8 +99,16 @@ test('preserves section settings when the active section count shrinks and grows
 
 test('displays saved non-default relative weights when section rows are rebuilt', () => {
     assert.equal(relativeInputValue({ relative: 1, minutes: null }), '');
-    assert.equal(relativeInputValue({ relative: 12, minutes: null }), 12);
+    assert.equal(relativeInputValue({ relative: 12, minutes: null }), '12');
+    assert.equal(relativeInputValue({ relative: 1.234, minutes: null }), '1.2');
     assert.equal(relativeInputValue({ relative: null, minutes: 20 }), '');
+});
+
+test('formats displayed numbers as integers or one decimal place', () => {
+    assert.equal(formatDisplayNumber(12), '12');
+    assert.equal(formatDisplayNumber(12.04), '12.0');
+    assert.equal(formatDisplayNumber(12.05), '12.1');
+    assert.equal(formatDisplayNumber(12.34), '12.3');
 });
 
 test('maps timer keyboard shortcuts to their expected actions', () => {
