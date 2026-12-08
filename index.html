@@ -211,6 +211,7 @@
         const DEFAULT_DURATION = 5;
         let duration = DEFAULT_DURATION;
         let sectionSpecs = [{ relative: 1, minutes: null }];
+        let activeSectionCount = 1;
         let timerInterval;
         let preparationTime = 5;
         let isPaused = false;
@@ -233,6 +234,7 @@
         if (parsedTimer) {
             duration = parsedTimer.duration;
             sectionSpecs = parsedTimer.sections;
+            activeSectionCount = sectionSpecs.length;
         }
 
         document.getElementById('durationSlider').addEventListener('input', function () {
@@ -266,11 +268,8 @@
         }
 
         function setSectionCount(count) {
-            if (count < sectionSpecs.length) {
-                sectionSpecs = sectionSpecs.slice(0, count);
-            } else {
-                while (sectionSpecs.length < count) sectionSpecs.push({ relative: 1, minutes: null });
-            }
+            activeSectionCount = count;
+            TimerLogic.resizeSections(sectionSpecs, count);
             renderSectionInputs();
             updateSectionInputs();
             updateURL();
@@ -278,13 +277,14 @@
 
         function updateURL() {
             if (!Number.isFinite(duration) || validateSections()) return;
-            const allEqualRelative = sectionSpecs.every(section =>
-                section.minutes === null && section.relative === sectionSpecs[0].relative
+            const activeSections = sectionSpecs.slice(0, activeSectionCount);
+            const allEqualRelative = activeSections.every(section =>
+                section.minutes === null && section.relative === activeSections[0].relative
             );
             const url = new URL(window.location.href);
             url.search = allEqualRelative
-                ? `?${formatNumber(duration)}/${sectionSpecs.length}`
-                : `?${formatNumber(duration)}*^${sectionSpecs.map(section =>
+                ? `?${formatNumber(duration)}/${activeSectionCount}`
+                : `?${formatNumber(duration)}*^${activeSections.map(section =>
                     section.minutes === null
                         ? formatNumber(section.relative)
                         : `${formatNumber(section.minutes)}m`
@@ -293,24 +293,24 @@
         }
 
         function sectionAllocations() {
-            return TimerLogic.allocateSectionSeconds(totalSeconds, sectionSpecs);
+            return TimerLogic.allocateSectionSeconds(totalSeconds, sectionSpecs.slice(0, activeSectionCount));
         }
 
         function validateSections() {
-            return TimerLogic.validateSections(totalSeconds, sectionSpecs);
+            return TimerLogic.validateSections(totalSeconds, sectionSpecs.slice(0, activeSectionCount));
         }
 
         function renderSectionInputs() {
             const container = document.getElementById('sectionInputs');
             container.innerHTML = '';
-            document.getElementById('selectedSections').innerText = sectionSpecs.length;
-            document.getElementById('sectionSlider').value = Math.max(1, Math.min(5, sectionSpecs.length));
-            if (sectionSpecs.length <= 1) return;
+            document.getElementById('selectedSections').innerText = activeSectionCount;
+            document.getElementById('sectionSlider').value = Math.max(1, Math.min(5, activeSectionCount));
+            if (activeSectionCount <= 1) return;
 
             const table = document.createElement('table');
             table.innerHTML = '<thead><tr><th>Section</th><th>relative</th><th>minutes</th></tr></thead>';
             const body = document.createElement('tbody');
-            sectionSpecs.forEach((section, index) => {
+            sectionSpecs.slice(0, activeSectionCount).forEach((section, index) => {
                 const row = document.createElement('tr');
                 const minuteValue = section.minutes === null ? '' : section.minutes;
                 row.innerHTML = `<td>${index + 1}</td>

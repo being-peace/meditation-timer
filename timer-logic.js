@@ -51,6 +51,11 @@
         );
     }
 
+    function resizeSections(sections, count) {
+        while (sections.length < count) sections.push({ relative: 1, minutes: null });
+        return sections;
+    }
+
     function validateSections(totalSeconds, sections) {
         const explicitSeconds = sections.reduce(
             (sum, section) => sum + (section.minutes === null ? 0 : section.minutes * 60),
@@ -96,6 +101,7 @@
         allocateSectionSeconds,
         collectCrossedBells,
         parseTimerURL,
+        resizeSections,
         validateSections
     };
 }));

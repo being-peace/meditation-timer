@@ -4,6 +4,7 @@ const {
     allocateSectionSeconds,
     collectCrossedBells,
     parseTimerURL,
+    resizeSections,
     validateSections
 } = require('../timer-logic.js');
 
@@ -70,4 +71,25 @@ test('collects each bell crossed since the previous timer wake only once', () =>
         bellCount: 0,
         nextBellIndex: 3
     });
+});
+
+test('preserves section settings when the active section count shrinks and grows', () => {
+    const sections = [
+        { relative: 1, minutes: null },
+        { relative: null, minutes: 20 },
+        { relative: 3, minutes: null },
+        { relative: null, minutes: 10 },
+        { relative: 5, minutes: null }
+    ];
+
+    resizeSections(sections, 1);
+    resizeSections(sections, 5);
+
+    assert.deepEqual(sections, [
+        { relative: 1, minutes: null },
+        { relative: null, minutes: 20 },
+        { relative: 3, minutes: null },
+        { relative: null, minutes: 10 },
+        { relative: 5, minutes: null }
+    ]);
 });
