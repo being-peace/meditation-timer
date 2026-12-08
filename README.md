@@ -1,6 +1,7 @@
 # Meditation Timer
 
 A browser-based meditation timer with optional beginning and ending bells, configurable interval bells, and section lengths.
+... but probably the only one that asks you to meditate with a flashing neon sign that says: "ENJOY." 😊
 
 ## Timer URLs
 
