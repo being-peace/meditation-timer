@@ -15,3 +15,7 @@ The timer settings are encoded in the query string:
 In the detailed form, values without `m` are relative weights; values ending in `m` are explicit minutes. Decimal values are supported. Explicit minutes cannot exceed the total, and if all sections are explicit they must add up to it. Relative sections share whatever time remains in proportion to their weights.
 
 The section slider selects one to five sections. URL links can specify more than five. While meditating, the timer shows each section's length, interval-bell time, and whether it is past, current, or upcoming. Elapsed time is calculated from the meditation start time, so background-tab timer throttling does not shift bell times.
+
+## Testing
+
+Run the dependency-free timer logic tests with `node --test tests/*.test.js`. See [tests/README.md](tests/README.md) for manual browser checks.

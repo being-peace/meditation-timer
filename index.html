@@ -11,9 +11,11 @@
             color: #4b5320;
             display: flex;
             justify-content: center;
-            align-items: center;
-            height: 100vh;
+            align-items: flex-start;
+            min-height: 100vh;
+            box-sizing: border-box;
             margin: 0;
+            padding: 16px 0;
         }
         .container {
             text-align: center;
@@ -21,6 +23,10 @@
             padding: 20px;
             border-radius: 10px;
             box-shadow: 0 0 15px rgba(0, 0, 0, 0.1);
+            box-sizing: border-box;
+            margin: 0 16px;
+            max-width: 520px;
+            width: calc(100% - 32px);
         }
         .hidden {
             display: none;
@@ -45,7 +51,7 @@
         }
         .validation-message {
             color: #b71c1c;
-            min-height: 1.2em;
+            margin: 10px 0;
         }
         .section-current {
             background: #e8f5e9;
@@ -152,10 +158,13 @@
         <h1>Meditation Timer</h1>
         <label for="durationSlider">Select Duration: <span id="selectedTime">5</span> min</label>
         <input type="range" min="1" max="60" value="5" class="slider" id="durationSlider">
+        <div class="buttons">
+            <button onclick="setDuration(1)">1 min</button>
+            <button onclick="setDuration(3)">3 min</button>
+            <button onclick="setDuration(15)">15 min</button>
+        </div>
         <label for="sectionSlider">Number of sections: <span id="selectedSections">1</span></label>
         <input type="range" min="1" max="5" value="1" class="slider" id="sectionSlider">
-        <div id="sectionInputs"></div>
-        <div class="validation-message" id="settingsError" role="alert"></div>
 
         <label>
             Bell at the beginning
@@ -173,12 +182,9 @@
             </label>
         </label>
 
-        <div class="buttons">
-            <button onclick="setDuration(1)">1 min</button>
-            <button onclick="setDuration(3)">3 min</button>
-            <button onclick="setDuration(15)">15 min</button>
-        </div>
         <button id="startButton" onclick="startTimer()">Start</button>
+        <div class="validation-message" id="settingsError" role="alert"></div>
+        <div id="sectionInputs"></div>
     </div>
 
     <div class="container hidden" id="timerDisplay">
@@ -200,6 +206,7 @@
     <audio id="startSound" src="one ring bell.mp3"></audio>
     <audio id="endSound" src="three ring bell.mp3"></audio>
 
+    <script src="timer-logic.js"></script>
     <script>
         const DEFAULT_DURATION = 5;
         let duration = DEFAULT_DURATION;
@@ -218,32 +225,7 @@
         const startSound = document.getElementById('startSound');
 
         function parseTimerURL(search) {
-            if (!search || search === '?') return null;
-            const value = new URLSearchParams(search).keys().next().value || '';
-            const uniform = value.match(/^(\d+(?:\.\d+)?|\.\d+)\/(\d+)$/);
-            if (uniform) {
-                const minutes = Number(uniform[1]);
-                const count = Number(uniform[2]);
-                if (Number.isFinite(minutes) && minutes > 0 && Number.isSafeInteger(count) && count > 0) {
-                    return {
-                        duration: minutes,
-                        sections: Array.from({ length: count }, () => ({ relative: 1, minutes: null }))
-                    };
-                }
-            }
-
-            const detailed = value.match(/^(\d+(?:\.\d+)?|\.\d+)\*\^(.+)$/);
-            if (!detailed) return null;
-            const minutes = Number(detailed[1]);
-            const sections = detailed[2].split('|').map(token => {
-                const match = token.match(/^(\d+(?:\.\d+)?|\.\d+)(m?)$/);
-                if (!match || !Number.isFinite(Number(match[1])) || Number(match[1]) <= 0) return null;
-                return match[2]
-                    ? { relative: null, minutes: Number(match[1]) }
-                    : { relative: Number(match[1]), minutes: null };
-            });
-            if (!Number.isFinite(minutes) || minutes <= 0 || sections.length === 0 || sections.some(section => section === null)) return null;
-            return { duration: minutes, sections };
+            return TimerLogic.parseTimerURL(search);
         }
 
         const parsedTimer = parseTimerURL(window.location.search);
@@ -258,6 +240,16 @@
         });
         document.getElementById('sectionSlider').addEventListener('input', function () {
             setSectionCount(Number(this.value));
+        });
+        document.addEventListener('keydown', event => {
+            if (
+                event.key === 'Enter' &&
+                !event.repeat &&
+                !document.getElementById('settings').classList.contains('hidden')
+            ) {
+                event.preventDefault();
+                startTimer();
+            }
         });
 
         function formatNumber(value) {
@@ -301,44 +293,11 @@
         }
 
         function sectionAllocations() {
-            const explicitSeconds = sectionSpecs.reduce(
-                (sum, section) => sum + (section.minutes === null ? 0 : section.minutes * 60),
-                0
-            );
-            const relativeSections = sectionSpecs.filter(section => section.minutes === null);
-            const weightTotal = relativeSections.reduce((sum, section) => sum + (section.relative || 0), 0);
-            const remainingSeconds = totalSeconds - explicitSeconds;
-            return sectionSpecs.map(section => section.minutes === null
-                ? (weightTotal > 0 ? remainingSeconds * section.relative / weightTotal : NaN)
-                : section.minutes * 60
-            );
+            return TimerLogic.allocateSectionSeconds(totalSeconds, sectionSpecs);
         }
 
         function validateSections() {
-            const explicitSeconds = sectionSpecs.reduce(
-                (sum, section) => sum + (section.minutes === null ? 0 : section.minutes * 60),
-                0
-            );
-            const relativeSections = sectionSpecs.filter(section => section.minutes === null);
-            if (sectionSpecs.some(section =>
-                section.minutes !== null
-                    ? !(Number.isFinite(section.minutes) && section.minutes > 0)
-                    : !(Number.isFinite(section.relative) && section.relative > 0)
-            )) return 'Every section must have a positive relative weight or minute length.';
-            if (!Number.isFinite(totalSeconds) || !Number.isFinite(explicitSeconds)) {
-                return 'Section lengths must be finite numbers.';
-            }
-            if (!Number.isFinite(relativeSections.reduce((sum, section) => sum + section.relative, 0))) {
-                return 'The sum of relative weights is too large.';
-            }
-            if (explicitSeconds > totalSeconds + 1e-7) return 'Section minutes cannot exceed the total sit length.';
-            if (relativeSections.length && explicitSeconds >= totalSeconds - 1e-7) {
-                return 'Relative sections need some of the total sit length.';
-            }
-            if (!relativeSections.length && Math.abs(explicitSeconds - totalSeconds) > 1e-7) {
-                return 'Explicit section minutes must add up to the total sit length.';
-            }
-            return '';
+            return TimerLogic.validateSections(totalSeconds, sectionSpecs);
         }
 
         function renderSectionInputs() {
@@ -353,10 +312,9 @@
             const body = document.createElement('tbody');
             sectionSpecs.forEach((section, index) => {
                 const row = document.createElement('tr');
-                const relativeValue = section.relative === null ? '' : section.relative;
                 const minuteValue = section.minutes === null ? '' : section.minutes;
                 row.innerHTML = `<td>${index + 1}</td>
-                    <td><input type="number" min="0" step="any" aria-label="Section ${index + 1} relative weight" value="${relativeValue}"></td>
+                    <td><input type="number" min="0" step="any" aria-label="Section ${index + 1} relative weight" value="" placeholder="${section.minutes === null ? '1' : '---'}"></td>
                     <td><input type="number" min="0" step="any" aria-label="Section ${index + 1} minutes" value="${minuteValue}"></td>`;
                 const relativeInput = row.cells[1].querySelector('input');
                 const minutesInput = row.cells[2].querySelector('input');
@@ -365,7 +323,7 @@
                         sectionSpecs[index] = { relative: Number(relativeInput.value), minutes: null };
                         minutesInput.value = '';
                     } else {
-                        sectionSpecs[index] = { relative: null, minutes: null };
+                        sectionSpecs[index] = { relative: 1, minutes: null };
                     }
                     updateSectionInputs();
                     updateURL();
@@ -376,18 +334,10 @@
                         relativeInput.value = '';
                     } else {
                         sectionSpecs[index] = { relative: 1, minutes: null };
-                        relativeInput.value = '1';
+                        relativeInput.value = '';
                     }
                     updateSectionInputs();
                     updateURL();
-                });
-                relativeInput.addEventListener('blur', () => {
-                    if (relativeInput.value === '' && sectionSpecs[index].minutes === null) {
-                        relativeInput.value = '1';
-                        sectionSpecs[index] = { relative: 1, minutes: null };
-                        updateSectionInputs();
-                        updateURL();
-                    }
                 });
                 body.appendChild(row);
             });
@@ -402,7 +352,9 @@
             document.getElementById('settingsError').innerText = error;
             const rows = document.querySelectorAll('#sectionInputs tbody tr');
             rows.forEach((row, index) => {
+                const relativeInput = row.cells[1].querySelector('input');
                 const minutesInput = row.cells[2].querySelector('input');
+                relativeInput.placeholder = sectionSpecs[index].minutes === null ? '1' : '---';
                 minutesInput.placeholder = sectionSpecs[index].minutes === null && !error
                     ? `${formatNumber(sectionDurations[index] / 60)} min`
                     : '---';
@@ -553,14 +505,13 @@
             clearInterval(timerInterval);
             timerInterval = setInterval(() => {
                 const elapsed = currentElapsedSeconds();
-                let bellTime = 0;
-                for (let index = 0; index < sectionDurations.length - 1; index++) {
-                    bellTime += sectionDurations[index];
-                    if (elapsed >= bellTime && index >= nextBellIndex) {
-                        intervalBellQueue++;
-                        nextBellIndex = index + 1;
-                    }
-                }
+                const crossedBells = TimerLogic.collectCrossedBells(
+                    sectionDurations,
+                    elapsed,
+                    nextBellIndex
+                );
+                intervalBellQueue += crossedBells.bellCount;
+                nextBellIndex = crossedBells.nextBellIndex;
                 playQueuedIntervalBells();
                 const remaining = totalSeconds - elapsed;
                 updateTimer(Math.max(0, remaining));
