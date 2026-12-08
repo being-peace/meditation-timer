@@ -56,6 +56,23 @@
         return sections;
     }
 
+    function relativeInputValue(section) {
+        return section.minutes === null && section.relative !== null && section.relative !== 1
+            ? section.relative
+            : '';
+    }
+
+    function getHotkeyAction(key) {
+        if (key === 'Enter') return 'start';
+        if (key === '+' || key === '=') return 'add-section';
+        if (key === '-') return 'remove-section';
+        if (key === 'ArrowRight') return 'increase-duration';
+        if (key === 'ArrowLeft') return 'decrease-duration';
+        if (key === 'PageUp') return 'increase-duration-10';
+        if (key === 'PageDown') return 'decrease-duration-10';
+        return null;
+    }
+
     function validateSections(totalSeconds, sections) {
         const explicitSeconds = sections.reduce(
             (sum, section) => sum + (section.minutes === null ? 0 : section.minutes * 60),
@@ -100,7 +117,9 @@
     return {
         allocateSectionSeconds,
         collectCrossedBells,
+        getHotkeyAction,
         parseTimerURL,
+        relativeInputValue,
         resizeSections,
         validateSections
     };

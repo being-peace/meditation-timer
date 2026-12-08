@@ -3,7 +3,9 @@ const test = require('node:test');
 const {
     allocateSectionSeconds,
     collectCrossedBells,
+    getHotkeyAction,
     parseTimerURL,
+    relativeInputValue,
     resizeSections,
     validateSections
 } = require('../timer-logic.js');
@@ -92,4 +94,21 @@ test('preserves section settings when the active section count shrinks and grows
         { relative: null, minutes: 10 },
         { relative: 5, minutes: null }
     ]);
+});
+
+test('displays saved non-default relative weights when section rows are rebuilt', () => {
+    assert.equal(relativeInputValue({ relative: 1, minutes: null }), '');
+    assert.equal(relativeInputValue({ relative: 12, minutes: null }), 12);
+    assert.equal(relativeInputValue({ relative: null, minutes: 20 }), '');
+});
+
+test('maps timer keyboard shortcuts to their expected actions', () => {
+    assert.equal(getHotkeyAction('Enter'), 'start');
+    assert.equal(getHotkeyAction('+'), 'add-section');
+    assert.equal(getHotkeyAction('-'), 'remove-section');
+    assert.equal(getHotkeyAction('ArrowRight'), 'increase-duration');
+    assert.equal(getHotkeyAction('ArrowLeft'), 'decrease-duration');
+    assert.equal(getHotkeyAction('PageUp'), 'increase-duration-10');
+    assert.equal(getHotkeyAction('PageDown'), 'decrease-duration-10');
+    assert.equal(getHotkeyAction('a'), null);
 });
