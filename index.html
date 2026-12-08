@@ -28,6 +28,32 @@
         .slider {
             width: 100%;
         }
+        table {
+            border-collapse: collapse;
+            margin: 16px auto;
+            width: 100%;
+        }
+        th, td {
+            border: 1px solid #c5ca9d;
+            padding: 6px 8px;
+            text-align: center;
+        }
+        input[type="number"] {
+            box-sizing: border-box;
+            max-width: 100px;
+            width: 100%;
+        }
+        .validation-message {
+            color: #b71c1c;
+            min-height: 1.2em;
+        }
+        .section-current {
+            background: #e8f5e9;
+            font-weight: bold;
+        }
+        .section-past {
+            color: #777;
+        }
         .buttons {
             margin: 20px 0;
         }
@@ -126,8 +152,10 @@
         <h1>Meditation Timer</h1>
         <label for="durationSlider">Select Duration: <span id="selectedTime">5</span> min</label>
         <input type="range" min="1" max="60" value="5" class="slider" id="durationSlider">
-        <label for="intervalSlider">Number of Interval Bells: <span id="selectedIntervals">0</span></label>
-        <input type="range" min="0" max="6" value="0" class="slider" id="intervalSlider">
+        <label for="sectionSlider">Number of sections: <span id="selectedSections">1</span></label>
+        <input type="range" min="1" max="5" value="1" class="slider" id="sectionSlider">
+        <div id="sectionInputs"></div>
+        <div class="validation-message" id="settingsError" role="alert"></div>
 
         <label>
             Bell at the beginning
@@ -158,6 +186,12 @@
         <h4>... meditate with a flashing neon sign that says: "ENJOY." 😊</h4>
 
         <div id="timer">00:00</div>
+        <table id="sectionTimeline">
+            <thead>
+                <tr><th>Section</th><th>Interval bell</th><th>Length</th><th>Status</th></tr>
+            </thead>
+            <tbody></tbody>
+        </table>
         <button onclick="pauseTimer()">Pause</button>
         <button onclick="abortTimer()">Abort</button>
         <button onclick="resetTimer()">Reset</button> <!-- Reset Button -->
@@ -167,54 +201,259 @@
     <audio id="endSound" src="three ring bell.mp3"></audio>
 
     <script>
-        let duration = parseInt(getParameterByName('duration')) || 5;
-        let timeRemaining = duration * 60;
-        let interval;
+        const DEFAULT_DURATION = 5;
+        let duration = DEFAULT_DURATION;
+        let sectionSpecs = [{ relative: 1, minutes: null }];
+        let timerInterval;
         let preparationTime = 5;
         let isPaused = false;
-        let intervalCount = 0;
-        let intervalDuration = 0;
+        let meditationStartedAt = 0;
+        let elapsedBeforePause = 0;
+        let nextBellIndex = 0;
+        let intervalBellQueue = 0;
+        let bellIsPlaying = false;
+        let endBellPending = false;
+        let sectionDurations = [];
+        let totalSeconds = duration * 60;
+        const startSound = document.getElementById('startSound');
 
-        document.getElementById('intervalSlider').addEventListener('input', function () {
-            setIntervalCount(parseInt(this.value));
-        });
-
-        setIntervalCount(parseInt(document.getElementById('intervalSlider').value));
-
-        function setIntervalCount(count) {
-            intervalCount = count;
-            document.getElementById('selectedIntervals').innerText = intervalCount;
-            if (intervalCount > 0) {
-                intervalDuration = Math.round((duration * 60) / (intervalCount + 1));
+        function parseTimerURL(search) {
+            if (!search || search === '?') return null;
+            const value = new URLSearchParams(search).keys().next().value || '';
+            const uniform = value.match(/^(\d+(?:\.\d+)?|\.\d+)\/(\d+)$/);
+            if (uniform) {
+                const minutes = Number(uniform[1]);
+                const count = Number(uniform[2]);
+                if (Number.isFinite(minutes) && minutes > 0 && Number.isSafeInteger(count) && count > 0) {
+                    return {
+                        duration: minutes,
+                        sections: Array.from({ length: count }, () => ({ relative: 1, minutes: null }))
+                    };
+                }
             }
+
+            const detailed = value.match(/^(\d+(?:\.\d+)?|\.\d+)\*\^(.+)$/);
+            if (!detailed) return null;
+            const minutes = Number(detailed[1]);
+            const sections = detailed[2].split('|').map(token => {
+                const match = token.match(/^(\d+(?:\.\d+)?|\.\d+)(m?)$/);
+                if (!match || !Number.isFinite(Number(match[1])) || Number(match[1]) <= 0) return null;
+                return match[2]
+                    ? { relative: null, minutes: Number(match[1]) }
+                    : { relative: Number(match[1]), minutes: null };
+            });
+            if (!Number.isFinite(minutes) || minutes <= 0 || sections.length === 0 || sections.some(section => section === null)) return null;
+            return { duration: minutes, sections };
         }
 
-        setDuration(duration);
-
-        function setDuration(mins) {
-            duration = mins;
-            timeRemaining = duration * 60;
-            document.getElementById('durationSlider').value = duration;
-            document.getElementById('selectedTime').innerText = duration;
-            updateURL();
+        const parsedTimer = parseTimerURL(window.location.search);
+        const invalidTimerURL = Boolean(window.location.search && !parsedTimer);
+        if (parsedTimer) {
+            duration = parsedTimer.duration;
+            sectionSpecs = parsedTimer.sections;
         }
 
         document.getElementById('durationSlider').addEventListener('input', function () {
-            setDuration(parseInt(this.value));
+            setDuration(Number(this.value));
+        });
+        document.getElementById('sectionSlider').addEventListener('input', function () {
+            setSectionCount(Number(this.value));
         });
 
+        function formatNumber(value) {
+            return Number(value.toPrecision(12)).toString();
+        }
+
+        function setDuration(minutes) {
+            duration = minutes;
+            totalSeconds = duration * 60;
+            document.getElementById('durationSlider').value = Math.max(1, Math.min(60, duration));
+            document.getElementById('selectedTime').innerText = formatNumber(duration);
+            updateSectionInputs();
+            updateURL();
+        }
+
+        function setSectionCount(count) {
+            if (count < sectionSpecs.length) {
+                sectionSpecs = sectionSpecs.slice(0, count);
+            } else {
+                while (sectionSpecs.length < count) sectionSpecs.push({ relative: 1, minutes: null });
+            }
+            renderSectionInputs();
+            updateSectionInputs();
+            updateURL();
+        }
+
         function updateURL() {
-            const url = new URL(window.location);
-            url.searchParams.set('duration', duration);
+            if (!Number.isFinite(duration) || validateSections()) return;
+            const allEqualRelative = sectionSpecs.every(section =>
+                section.minutes === null && section.relative === sectionSpecs[0].relative
+            );
+            const url = new URL(window.location.href);
+            url.search = allEqualRelative
+                ? `?${formatNumber(duration)}/${sectionSpecs.length}`
+                : `?${formatNumber(duration)}*^${sectionSpecs.map(section =>
+                    section.minutes === null
+                        ? formatNumber(section.relative)
+                        : `${formatNumber(section.minutes)}m`
+                ).join('|')}`;
             window.history.replaceState({}, '', url);
         }
 
-        function getParameterByName(name) {
-            const urlParams = new URLSearchParams(window.location.search);
-            return urlParams.get(name);
+        function sectionAllocations() {
+            const explicitSeconds = sectionSpecs.reduce(
+                (sum, section) => sum + (section.minutes === null ? 0 : section.minutes * 60),
+                0
+            );
+            const relativeSections = sectionSpecs.filter(section => section.minutes === null);
+            const weightTotal = relativeSections.reduce((sum, section) => sum + (section.relative || 0), 0);
+            const remainingSeconds = totalSeconds - explicitSeconds;
+            return sectionSpecs.map(section => section.minutes === null
+                ? (weightTotal > 0 ? remainingSeconds * section.relative / weightTotal : NaN)
+                : section.minutes * 60
+            );
         }
 
+        function validateSections() {
+            const explicitSeconds = sectionSpecs.reduce(
+                (sum, section) => sum + (section.minutes === null ? 0 : section.minutes * 60),
+                0
+            );
+            const relativeSections = sectionSpecs.filter(section => section.minutes === null);
+            if (sectionSpecs.some(section =>
+                section.minutes !== null
+                    ? !(Number.isFinite(section.minutes) && section.minutes > 0)
+                    : !(Number.isFinite(section.relative) && section.relative > 0)
+            )) return 'Every section must have a positive relative weight or minute length.';
+            if (!Number.isFinite(totalSeconds) || !Number.isFinite(explicitSeconds)) {
+                return 'Section lengths must be finite numbers.';
+            }
+            if (!Number.isFinite(relativeSections.reduce((sum, section) => sum + section.relative, 0))) {
+                return 'The sum of relative weights is too large.';
+            }
+            if (explicitSeconds > totalSeconds + 1e-7) return 'Section minutes cannot exceed the total sit length.';
+            if (relativeSections.length && explicitSeconds >= totalSeconds - 1e-7) {
+                return 'Relative sections need some of the total sit length.';
+            }
+            if (!relativeSections.length && Math.abs(explicitSeconds - totalSeconds) > 1e-7) {
+                return 'Explicit section minutes must add up to the total sit length.';
+            }
+            return '';
+        }
+
+        function renderSectionInputs() {
+            const container = document.getElementById('sectionInputs');
+            container.innerHTML = '';
+            document.getElementById('selectedSections').innerText = sectionSpecs.length;
+            document.getElementById('sectionSlider').value = Math.max(1, Math.min(5, sectionSpecs.length));
+            if (sectionSpecs.length <= 1) return;
+
+            const table = document.createElement('table');
+            table.innerHTML = '<thead><tr><th>Section</th><th>relative</th><th>minutes</th></tr></thead>';
+            const body = document.createElement('tbody');
+            sectionSpecs.forEach((section, index) => {
+                const row = document.createElement('tr');
+                const relativeValue = section.relative === null ? '' : section.relative;
+                const minuteValue = section.minutes === null ? '' : section.minutes;
+                row.innerHTML = `<td>${index + 1}</td>
+                    <td><input type="number" min="0" step="any" aria-label="Section ${index + 1} relative weight" value="${relativeValue}"></td>
+                    <td><input type="number" min="0" step="any" aria-label="Section ${index + 1} minutes" value="${minuteValue}"></td>`;
+                const relativeInput = row.cells[1].querySelector('input');
+                const minutesInput = row.cells[2].querySelector('input');
+                relativeInput.addEventListener('input', () => {
+                    if (relativeInput.value !== '') {
+                        sectionSpecs[index] = { relative: Number(relativeInput.value), minutes: null };
+                        minutesInput.value = '';
+                    } else {
+                        sectionSpecs[index] = { relative: null, minutes: null };
+                    }
+                    updateSectionInputs();
+                    updateURL();
+                });
+                minutesInput.addEventListener('input', () => {
+                    if (minutesInput.value !== '') {
+                        sectionSpecs[index] = { relative: null, minutes: Number(minutesInput.value) };
+                        relativeInput.value = '';
+                    } else {
+                        sectionSpecs[index] = { relative: 1, minutes: null };
+                        relativeInput.value = '1';
+                    }
+                    updateSectionInputs();
+                    updateURL();
+                });
+                relativeInput.addEventListener('blur', () => {
+                    if (relativeInput.value === '' && sectionSpecs[index].minutes === null) {
+                        relativeInput.value = '1';
+                        sectionSpecs[index] = { relative: 1, minutes: null };
+                        updateSectionInputs();
+                        updateURL();
+                    }
+                });
+                body.appendChild(row);
+            });
+            table.appendChild(body);
+            container.appendChild(table);
+        }
+
+        function updateSectionInputs() {
+            totalSeconds = duration * 60;
+            sectionDurations = sectionAllocations();
+            const error = validateSections();
+            document.getElementById('settingsError').innerText = error;
+            const rows = document.querySelectorAll('#sectionInputs tbody tr');
+            rows.forEach((row, index) => {
+                const minutesInput = row.cells[2].querySelector('input');
+                minutesInput.placeholder = sectionSpecs[index].minutes === null && !error
+                    ? `${formatNumber(sectionDurations[index] / 60)} min`
+                    : '---';
+            });
+            renderTimeline(0);
+        }
+
+        function formatClock(seconds) {
+            const wholeSeconds = Math.max(0, Math.ceil(seconds));
+            return `${Math.floor(wholeSeconds / 60).toString().padStart(2, '0')}:${(wholeSeconds % 60).toString().padStart(2, '0')}`;
+        }
+
+        function renderTimeline(elapsedSeconds) {
+            const body = document.querySelector('#sectionTimeline tbody');
+            body.innerHTML = '';
+            let sectionStart = 0;
+            sectionDurations.forEach((length, index) => {
+                const sectionEnd = sectionStart + length;
+                const row = document.createElement('tr');
+                const status = elapsedSeconds >= sectionEnd
+                    ? 'Past'
+                    : elapsedSeconds >= sectionStart ? 'Current' : 'Upcoming';
+                row.className = status === 'Past' ? 'section-past' : status === 'Current' ? 'section-current' : '';
+                const bellTime = index < sectionDurations.length - 1 ? formatClock(sectionEnd) : 'End';
+                row.innerHTML = `<td>${index + 1}</td><td>${bellTime}</td>
+                    <td>${formatClock(length)}</td><td>${status}</td>`;
+                body.appendChild(row);
+                sectionStart = sectionEnd;
+            });
+        }
+
+        function initializeSettings() {
+            document.getElementById('durationSlider').value = Math.max(1, Math.min(60, duration));
+            document.getElementById('selectedTime').innerText = formatNumber(duration);
+            renderSectionInputs();
+            updateSectionInputs();
+            updateURL();
+            if (invalidTimerURL) {
+                document.getElementById('settingsError').innerText = 'Invalid timer URL; using the default settings.';
+            }
+        }
+
+        initializeSettings();
+
         function startTimer() {
+            const error = validateSections();
+            if (error) {
+                document.getElementById('settingsError').innerText = error;
+                return;
+            }
+            sectionDurations = sectionAllocations();
             const startBellEnabled = document.getElementById('startBell').checked;
             document.getElementById('settings').classList.add('hidden');
             document.getElementById('timerDisplay').classList.remove('hidden');
@@ -228,10 +467,10 @@
         function startPreparation() {
             preparationTime = 5;
             updateTimer(preparationTime);
-            interval = setInterval(() => {
+            timerInterval = setInterval(() => {
                 preparationTime--;
                 if (preparationTime <= 0) {
-                    clearInterval(interval);
+                    clearInterval(timerInterval);
                     startMeditation();
                 } else {
                     updateTimer(preparationTime);
@@ -241,40 +480,52 @@
 
         function startMeditation() {
             if (document.getElementById('startBell').checked) {
-                document.getElementById('startSound').currentTime=0;
-                document.getElementById('startSound').play();
+                startSound.currentTime = 0;
+                startSound.play();
             }
-            resetTimer(false);
+            beginMeditation();
         }
 
         function updateTimer(seconds) {
-            const mins = Math.floor(seconds / 60);
-            const secs = seconds % 60;
+            const wholeSeconds = Math.max(0, Math.ceil(seconds));
+            const mins = Math.floor(wholeSeconds / 60);
+            const secs = wholeSeconds % 60;
             document.getElementById('timer').innerText = `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
         }
 
         function pauseTimer() {
+            if (!meditationStartedAt) return;
             isPaused = !isPaused;
             if (isPaused) {
+                elapsedBeforePause = currentElapsedSeconds();
+                clearInterval(timerInterval);
                 document.querySelector('[onclick="pauseTimer()"]').innerText = "Resume";
             } else {
+                meditationStartedAt = Date.now();
+                startMeditationClock();
                 document.querySelector('[onclick="pauseTimer()"]').innerText = "Pause";
             }
         }
 
         function abortTimer() {
-            clearInterval(interval);
-            document.getElementById('startSound').pause();
+            clearInterval(timerInterval);
+            startSound.pause();
+            startSound.currentTime = 0;
             document.getElementById('endSound').pause();
             resetTimer(true);
         }
 
         function resetTimer(goToSettings = false) {
-            clearInterval(interval);
-            timeRemaining = duration * 60;
+            clearInterval(timerInterval);
             isPaused = false;
-            let intervalsPlayed = 0;
-            updateTimer(timeRemaining);
+            meditationStartedAt = 0;
+            elapsedBeforePause = 0;
+            nextBellIndex = 0;
+            intervalBellQueue = 0;
+            bellIsPlaying = false;
+            endBellPending = false;
+            updateTimer(totalSeconds);
+            renderTimeline(0);
 
             if (goToSettings) {
                 document.getElementById('timerDisplay').classList.add('hidden');
@@ -282,39 +533,83 @@
             }
 
             document.querySelector('[onclick="pauseTimer()"]').innerText = "Pause";
-            // Restart the timer if not going back to settings
             if (!goToSettings) {
-                interval = setInterval(() => {
-                    if (!isPaused) {
-                        timeRemaining--;
-
-                        // Play interval bell
-                        if (intervalCount > 0 && timeRemaining % intervalDuration === 0 && intervalsPlayed < intervalCount) {
-                            document.getElementById('startSound').currentTime=0;
-                            document.getElementById('startSound').play(); // Use the same sound or a different one if you like
-                            intervalsPlayed++;
-                        }
-
-
-                        if (timeRemaining <= 0) {
-                            clearInterval(interval);
-                            endMeditation();
-                        } else {
-                            updateTimer(timeRemaining);
-                        }
-                    }
-                }, 1000);
+                beginMeditation();
             }
         }
 
-        function endMeditation() {
-            if (document.getElementById('endBell').checked) {
-                document.getElementById('endSound').currentTime=0;
-                document.getElementById('endSound').play();
-            } else {
-              document.getElementById('startSound').currentTime=0;
-              document.getElementById('startSound').play(); // Use start sound as end sound if three bells are off
+        function beginMeditation() {
+            elapsedBeforePause = 0;
+            nextBellIndex = 0;
+            meditationStartedAt = Date.now();
+            startMeditationClock();
+        }
+
+        function currentElapsedSeconds() {
+            return elapsedBeforePause + (Date.now() - meditationStartedAt) / 1000;
+        }
+
+        function startMeditationClock() {
+            clearInterval(timerInterval);
+            timerInterval = setInterval(() => {
+                const elapsed = currentElapsedSeconds();
+                let bellTime = 0;
+                for (let index = 0; index < sectionDurations.length - 1; index++) {
+                    bellTime += sectionDurations[index];
+                    if (elapsed >= bellTime && index >= nextBellIndex) {
+                        intervalBellQueue++;
+                        nextBellIndex = index + 1;
+                    }
+                }
+                playQueuedIntervalBells();
+                const remaining = totalSeconds - elapsed;
+                updateTimer(Math.max(0, remaining));
+                renderTimeline(elapsed);
+                if (remaining <= 0) {
+                    clearInterval(timerInterval);
+                    endMeditation();
+                }
+            }, 200);
+        }
+
+        function playQueuedIntervalBells() {
+            if (bellIsPlaying) return;
+            if (intervalBellQueue > 0) {
+                bellIsPlaying = true;
+                intervalBellQueue--;
+                startSound.currentTime = 0;
+                const playback = startSound.play();
+                if (playback) {
+                    playback.catch(error => {
+                        bellIsPlaying = false;
+                        console.error('Unable to play interval bell:', error);
+                        playQueuedIntervalBells();
+                    });
+                }
+                return;
             }
+            if (endBellPending) {
+                endBellPending = false;
+                if (document.getElementById('endBell').checked) {
+                    const endSound = document.getElementById('endSound');
+                    endSound.currentTime = 0;
+                    endSound.play();
+                } else {
+                    bellIsPlaying = true;
+                    startSound.currentTime = 0;
+                    startSound.play();
+                }
+            }
+        }
+
+        startSound.addEventListener('ended', () => {
+            bellIsPlaying = false;
+            playQueuedIntervalBells();
+        });
+
+        function endMeditation() {
+            endBellPending = true;
+            playQueuedIntervalBells();
             document.getElementById('timerDisplay').classList.add('hidden');
             document.getElementById('settings').classList.remove('hidden');
         }

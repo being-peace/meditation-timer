@@ -1,2 +1,16 @@
-# meditation-timer
-Yet another meditation timer
+# Meditation Timer
+
+A browser-based meditation timer with optional beginning and ending bells, configurable interval bells, and section lengths.
+
+## Timer URLs
+
+The timer settings are encoded in the query string:
+
+- `?60/4` creates a 60-minute sit split into four equal sections (three interval bells).
+- `?60*^1|1|1|1` is the same schedule, expressed as relative section weights.
+- `?60*^1|30m|1` assigns 30 minutes to the middle section and divides the remaining 30 minutes equally between the others.
+- `?60*^15m|30m|15m` explicitly sets all section lengths.
+
+In the detailed form, values without `m` are relative weights; values ending in `m` are explicit minutes. Decimal values are supported. Explicit minutes cannot exceed the total, and if all sections are explicit they must add up to it. Relative sections share whatever time remains in proportion to their weights.
+
+The section slider selects one to five sections. URL links can specify more than five. While meditating, the timer shows each section's length, interval-bell time, and whether it is past, current, or upcoming. Elapsed time is calculated from the meditation start time, so background-tab timer throttling does not shift bell times.
