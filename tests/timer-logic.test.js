@@ -117,7 +117,9 @@ test('maps timer keyboard shortcuts to their expected actions', () => {
     assert.equal(getHotkeyAction('-'), 'remove-section');
     assert.equal(getHotkeyAction('ArrowRight'), 'increase-duration');
     assert.equal(getHotkeyAction('ArrowLeft'), 'decrease-duration');
-    assert.equal(getHotkeyAction('PageUp'), 'increase-duration-10');
-    assert.equal(getHotkeyAction('PageDown'), 'decrease-duration-10');
+    assert.equal(getHotkeyAction('ArrowUp'), 'increase-duration-10');
+    assert.equal(getHotkeyAction('ArrowDown'), 'decrease-duration-10');
+    assert.equal(getHotkeyAction('PageUp'), null);
+    assert.equal(getHotkeyAction('PageDown'), null);
     assert.equal(getHotkeyAction('a'), null);
 });

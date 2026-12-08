@@ -72,8 +72,8 @@
         if (key === '-') return 'remove-section';
         if (key === 'ArrowRight') return 'increase-duration';
         if (key === 'ArrowLeft') return 'decrease-duration';
-        if (key === 'PageUp') return 'increase-duration-10';
-        if (key === 'PageDown') return 'decrease-duration-10';
+        if (key === 'ArrowUp') return 'increase-duration-10';
+        if (key === 'ArrowDown') return 'decrease-duration-10';
         return null;
     }
 

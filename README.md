@@ -24,7 +24,7 @@ Displayed decimal values are rounded to one decimal place; whole numbers are sho
 
 ## Keyboard shortcuts
 
-While the settings are visible, press `Enter` to start, `+`/`-` to add or remove a section, `Left`/`Right` to subtract or add one minute, and `Page Down`/`Page Up` to subtract or add ten minutes. Shortcuts are ignored while typing in form fields.
+While the settings are visible, press `Enter` to start, `+`/`-` to add or remove a section, `←`/`→` to subtract or add one minute, and `↑`/`↓` to add or subtract ten minutes. Shortcuts are ignored while typing in form fields.
 
 ## Testing
 
