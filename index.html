@@ -216,6 +216,9 @@
         let lastDurationDigitAt = 0;
         let timerInterval;
         let preparationTime = 5;
+        let preparationRemainingMs = 0;
+        let preparationStartedAt = 0;
+        let isPreparing = false;
         let isPaused = false;
         let meditationStartedAt = 0;
         let elapsedBeforePause = 0;
@@ -474,20 +477,35 @@
         }
 
         function startPreparation() {
+            isPreparing = true;
+            isPaused = false;
+            preparationRemainingMs = 5000;
+            preparationStartedAt = Date.now();
             preparationTime = 5;
             updateTimer(preparationTime);
+            startPreparationClock();
+        }
+
+        function startPreparationClock() {
+            clearInterval(timerInterval);
             timerInterval = setInterval(() => {
-                preparationTime--;
-                if (preparationTime <= 0) {
+                preparationRemainingMs = Math.max(
+                    0,
+                    preparationRemainingMs - (Date.now() - preparationStartedAt)
+                );
+                preparationStartedAt = Date.now();
+                preparationTime = Math.ceil(preparationRemainingMs / 1000);
+                updateTimer(preparationTime);
+                if (preparationRemainingMs === 0) {
                     clearInterval(timerInterval);
+                    isPreparing = false;
                     startMeditation();
-                } else {
-                    updateTimer(preparationTime);
                 }
-            }, 1000);
+            }, 100);
         }
 
         function startMeditation() {
+            isPreparing = false;
             if (document.getElementById('startBell').checked) {
                 startSound.currentTime = 0;
                 startSound.play();
@@ -503,6 +521,23 @@
         }
 
         function pauseTimer() {
+            if (isPreparing) {
+                isPaused = !isPaused;
+                if (isPaused) {
+                    preparationRemainingMs = Math.max(
+                        0,
+                        preparationRemainingMs - (Date.now() - preparationStartedAt)
+                    );
+                    clearInterval(timerInterval);
+                } else {
+                    preparationStartedAt = Date.now();
+                    startPreparationClock();
+                }
+                updateTimer(Math.ceil(preparationRemainingMs / 1000));
+                document.querySelector('[onclick="pauseTimer()"]').innerText =
+                    isPaused ? "Resume (space)" : "Pause (space)";
+                return;
+            }
             if (!meditationStartedAt) return;
             isPaused = !isPaused;
             if (isPaused) {
@@ -527,6 +562,9 @@
         function resetTimer(goToSettings = false) {
             clearInterval(timerInterval);
             isPaused = false;
+            isPreparing = false;
+            preparationRemainingMs = 0;
+            preparationStartedAt = 0;
             meditationStartedAt = 0;
             elapsedBeforePause = 0;
             nextBellIndex = 0;

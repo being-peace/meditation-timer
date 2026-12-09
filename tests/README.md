@@ -19,5 +19,5 @@ The tests use Node's built-in test runner and need no installed dependencies.
 - Enter zero or explicit minutes above the sit total; confirm the error is readable and Start does not begin the timer.
 - Press `Enter` to start, `+`/`-` to change the section count, `Left`/`Right` to change duration by one minute, and `Up`/`Down` to change it by ten minutes. Enter digits in a quick sequence to set a multi-digit duration; verify a leading `0` sets half a minute. Confirm shortcuts do not interfere with typing in fields.
 - Start a multi-section session, pause and resume, and confirm elapsed time is preserved.
-- Verify `Space` pauses and resumes, with the button label tracking the state; verify `Esc` aborts and returns to settings.
+- Verify `Space` pauses and resumes both the beginning countdown and meditation, with the button label tracking the state; verify `Esc` aborts and returns to settings.
 - Simulate or wait through a background-tab wake that crosses multiple section boundaries; confirm all missed interval bells are played and the section statuses update.
