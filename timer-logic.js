@@ -74,7 +74,20 @@
         if (key === 'ArrowLeft') return 'decrease-duration';
         if (key === 'ArrowUp') return 'increase-duration-10';
         if (key === 'ArrowDown') return 'decrease-duration-10';
+        if (key === 'Escape') return 'abort';
+        if (key === ' ') return 'pause';
         return null;
+    }
+
+    function applyDurationDigit(digit, previousDigits, elapsedMilliseconds) {
+        const digits = elapsedMilliseconds >= 0 && elapsedMilliseconds < 1000
+            ? previousDigits + digit
+            : digit;
+        const parsedDuration = Number(digits);
+        return {
+            digits,
+            duration: parsedDuration === 0 ? 0.5 : parsedDuration
+        };
     }
 
     function validateSections(totalSeconds, sections) {
@@ -120,6 +133,7 @@
 
     return {
         allocateSectionSeconds,
+        applyDurationDigit,
         collectCrossedBells,
         formatDisplayNumber,
         getHotkeyAction,

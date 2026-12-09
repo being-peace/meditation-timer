@@ -2,6 +2,7 @@ const assert = require('node:assert/strict');
 const test = require('node:test');
 const {
     allocateSectionSeconds,
+    applyDurationDigit,
     collectCrossedBells,
     formatDisplayNumber,
     getHotkeyAction,
@@ -119,7 +120,21 @@ test('maps timer keyboard shortcuts to their expected actions', () => {
     assert.equal(getHotkeyAction('ArrowLeft'), 'decrease-duration');
     assert.equal(getHotkeyAction('ArrowUp'), 'increase-duration-10');
     assert.equal(getHotkeyAction('ArrowDown'), 'decrease-duration-10');
+    assert.equal(getHotkeyAction('Escape'), 'abort');
+    assert.equal(getHotkeyAction(' '), 'pause');
     assert.equal(getHotkeyAction('PageUp'), null);
     assert.equal(getHotkeyAction('PageDown'), null);
     assert.equal(getHotkeyAction('a'), null);
+});
+
+test('builds a duration from digits entered within one second', () => {
+    assert.deepEqual(applyDurationDigit('1', '', 5000), { digits: '1', duration: 1 });
+    assert.deepEqual(applyDurationDigit('2', '1', 500), { digits: '12', duration: 12 });
+    assert.deepEqual(applyDurationDigit('3', '12', 1000), { digits: '3', duration: 3 });
+});
+
+test('uses half a minute for a leading zero and appends following digits', () => {
+    assert.deepEqual(applyDurationDigit('0', '', 5000), { digits: '0', duration: 0.5 });
+    assert.deepEqual(applyDurationDigit('5', '0', 500), { digits: '05', duration: 5 });
+    assert.deepEqual(applyDurationDigit('0', '0', 500), { digits: '00', duration: 0.5 });
 });
