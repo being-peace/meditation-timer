@@ -66,14 +66,33 @@
         button {
             padding: 10px 20px;
             margin: 0 10px;
-            background-color: #81c784;
+            background-color: #66bb6a;
             border: none;
             border-radius: 5px;
             color: white;
             cursor: pointer;
         }
         button:hover {
-            background-color: #66bb6a;
+            background-color: #4caf50;
+        }
+        .timer-actions {
+            display: flex;
+            flex-wrap: nowrap;
+            gap: 8px;
+        }
+        .timer-actions button {
+            flex: 1;
+            margin: 0;
+            white-space: nowrap;
+        }
+        @media (max-width: 600px) {
+            #timerDisplay .keyboard-hint {
+                display: none;
+            }
+            .timer-actions button {
+                padding: 10px 8px;
+                font-size: 14px;
+            }
         }
         #timer {
             font-size: 2em;
@@ -198,13 +217,15 @@
             </thead>
             <tbody></tbody>
         </table>
-        <button onclick="pauseTimer()">Pause (space)</button>
-        <button onclick="abortTimer()">Abort (esc)</button>
-        <button onclick="resetTimer()">Reset</button> <!-- Reset Button -->
+        <div class="timer-actions">
+            <button onclick="pauseTimer()">Pause <span class="keyboard-hint">(space)</span></button>
+            <button onclick="abortTimer()">Abort <span class="keyboard-hint">(esc)</span></button>
+            <button onclick="resetTimer()">Reset</button>
+        </div>
     </div>
 
-    <audio id="startSound" src="one ring bell.mp3"></audio>
-    <audio id="endSound" src="three ring bell.mp3"></audio>
+    <audio id="startSound" src="one ring bell.mp3" preload="auto"></audio>
+    <audio id="endSound" src="three ring bell.mp3" preload="auto"></audio>
 
     <script src="timer-logic.js"></script>
     <script>
@@ -465,6 +486,7 @@
                 document.getElementById('settingsError').innerText = error;
                 return;
             }
+            unlockAudio();
             sectionDurations = sectionAllocations();
             const startBellEnabled = document.getElementById('startBell').checked;
             document.getElementById('settings').classList.add('hidden');
@@ -474,6 +496,27 @@
             } else {
                 startMeditation();
             }
+        }
+
+        function unlockAudio() {
+            [startSound, document.getElementById('endSound')].forEach(audio => {
+                audio.muted = true;
+                const playback = audio.play();
+                if (playback) {
+                    playback.then(() => {
+                        audio.pause();
+                        audio.currentTime = 0;
+                        audio.muted = false;
+                    }).catch(error => {
+                        audio.muted = false;
+                        console.error('Unable to unlock timer audio:', error);
+                    });
+                } else {
+                    audio.pause();
+                    audio.currentTime = 0;
+                    audio.muted = false;
+                }
+            });
         }
 
         function startPreparation() {
@@ -534,8 +577,7 @@
                     startPreparationClock();
                 }
                 updateTimer(Math.ceil(preparationRemainingMs / 1000));
-                document.querySelector('[onclick="pauseTimer()"]').innerText =
-                    isPaused ? "Resume (space)" : "Pause (space)";
+                updatePauseButton();
                 return;
             }
             if (!meditationStartedAt) return;
@@ -543,12 +585,17 @@
             if (isPaused) {
                 elapsedBeforePause = currentElapsedSeconds();
                 clearInterval(timerInterval);
-                document.querySelector('[onclick="pauseTimer()"]').innerText = "Resume (space)";
+                updatePauseButton();
             } else {
                 meditationStartedAt = Date.now();
                 startMeditationClock();
-                document.querySelector('[onclick="pauseTimer()"]').innerText = "Pause (space)";
+                updatePauseButton();
             }
+        }
+
+        function updatePauseButton() {
+            const button = document.querySelector('[onclick="pauseTimer()"]');
+            button.firstChild.nodeValue = isPaused ? 'Resume ' : 'Pause ';
         }
 
         function abortTimer() {
@@ -579,7 +626,7 @@
                 document.getElementById('settings').classList.remove('hidden');
             }
 
-            document.querySelector('[onclick="pauseTimer()"]').innerText = "Pause (space)";
+            updatePauseButton();
             if (!goToSettings) {
                 beginMeditation();
             }
