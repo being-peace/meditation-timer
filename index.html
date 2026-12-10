@@ -211,6 +211,7 @@
         <h4>... meditate with a flashing neon sign that says: "ENJOY." 😊</h4>
 
         <div id="timer">00:00</div>
+        <div class="validation-message" id="audioError" role="alert"></div>
         <table id="sectionTimeline">
             <thead>
                 <tr><th>Section</th><th>Interval bell</th><th>Length</th><th>Status</th></tr>
@@ -223,9 +224,6 @@
             <button onclick="resetTimer()">Reset</button>
         </div>
     </div>
-
-    <audio id="startSound" src="one ring bell.mp3" preload="auto"></audio>
-    <audio id="endSound" src="three ring bell.mp3" preload="auto"></audio>
 
     <script src="timer-logic.js"></script>
     <script>
@@ -244,12 +242,16 @@
         let meditationStartedAt = 0;
         let elapsedBeforePause = 0;
         let nextBellIndex = 0;
-        let intervalBellQueue = 0;
-        let bellIsPlaying = false;
-        let endBellPending = false;
+        let bellQueue = [];
+        let activeBellSource = null;
+        let audioContext = null;
+        let bellAudioBuffers = null;
+        let bellAudioDurations = null;
+        let bellAudioLoadPromise = null;
+        let audioResumePending = false;
+        let audioErrorReported = false;
         let sectionDurations = [];
         let totalSeconds = duration * 60;
-        const startSound = document.getElementById('startSound');
 
         function parseTimerURL(search) {
             return TimerLogic.parseTimerURL(search);
@@ -486,7 +488,8 @@
                 document.getElementById('settingsError').innerText = error;
                 return;
             }
-            unlockAudio();
+            stopQueuedBells();
+            prepareBellAudio();
             sectionDurations = sectionAllocations();
             const startBellEnabled = document.getElementById('startBell').checked;
             document.getElementById('settings').classList.add('hidden');
@@ -498,25 +501,139 @@
             }
         }
 
-        function unlockAudio() {
-            [startSound, document.getElementById('endSound')].forEach(audio => {
-                audio.muted = true;
-                const playback = audio.play();
-                if (playback) {
-                    playback.then(() => {
-                        audio.pause();
-                        audio.currentTime = 0;
-                        audio.muted = false;
-                    }).catch(error => {
-                        audio.muted = false;
-                        console.error('Unable to unlock timer audio:', error);
-                    });
-                } else {
-                    audio.pause();
-                    audio.currentTime = 0;
-                    audio.muted = false;
+        function prepareBellAudio() {
+            try {
+                const AudioContextConstructor = window.AudioContext || window.webkitAudioContext;
+                if (!AudioContextConstructor) {
+                    throw new Error('Web Audio is not supported by this browser.');
                 }
+                if (!audioContext) audioContext = new AudioContextConstructor();
+                if (!bellAudioLoadPromise) {
+                    bellAudioLoadPromise = Promise.all([
+                        loadBellAudio('one ring bell.mp3'),
+                        loadBellAudio('three ring bell.mp3')
+                    ]).then(([oneRing, threeRings]) => {
+                        bellAudioBuffers = {
+                            oneRing,
+                            threeRings
+                        };
+                        bellAudioDurations = {
+                            oneRing: trimBellSilence(oneRing),
+                            threeRings: trimBellSilence(threeRings)
+                        };
+                        if (audioContext.state === 'running') clearBellAudioError();
+                        playQueuedBells();
+                    }).catch(error => {
+                        bellAudioLoadPromise = null;
+                        reportBellAudioError(error);
+                        return null;
+                    });
+                }
+                resumeAudioContext();
+            } catch (error) {
+                reportBellAudioError(error);
+            }
+        }
+
+        async function loadBellAudio(fileName) {
+            const response = await fetch(fileName);
+            if (!response.ok) {
+                throw new Error(`Unable to load ${fileName}: HTTP ${response.status}`);
+            }
+            return audioContext.decodeAudioData(await response.arrayBuffer());
+        }
+
+        function trimBellSilence(buffer) {
+            const windowSize = Math.ceil(buffer.sampleRate / 10);
+            const threshold = 0.005;
+            for (let end = buffer.length; end > 0; end -= windowSize) {
+                let sumSquares = 0;
+                let sampleCount = 0;
+                for (let channel = 0; channel < buffer.numberOfChannels; channel++) {
+                    const samples = buffer.getChannelData(channel);
+                    const start = Math.max(0, end - windowSize);
+                    for (let index = start; index < end; index++) {
+                        sumSquares += samples[index] * samples[index];
+                        sampleCount++;
+                    }
+                }
+                if (Math.sqrt(sumSquares / sampleCount) > threshold) {
+                    return Math.min(buffer.duration, end / buffer.sampleRate + 0.2);
+                }
+            }
+            return buffer.duration;
+        }
+
+        function resumeAudioContext() {
+            if (!audioContext || audioContext.state === 'running' || audioResumePending) return;
+            audioResumePending = true;
+            audioContext.resume().then(() => {
+                audioResumePending = false;
+                if (bellAudioBuffers) clearBellAudioError();
+                playQueuedBells();
+            }).catch(error => {
+                audioResumePending = false;
+                reportBellAudioError(error);
             });
+        }
+
+        function reportBellAudioError(error) {
+            if (!audioErrorReported) {
+                audioErrorReported = true;
+                console.error('Unable to play meditation bells:', error);
+            }
+            const message = 'Bell audio could not be loaded or started. Try again, and reload if this continues.';
+            document.getElementById('settingsError').innerText = message;
+            document.getElementById('audioError').innerText = message;
+        }
+
+        function clearBellAudioError() {
+            const message = 'Bell audio could not be loaded or started. Try again, and reload if this continues.';
+            audioErrorReported = false;
+            if (document.getElementById('settingsError').innerText === message) {
+                document.getElementById('settingsError').innerText = '';
+            }
+            document.getElementById('audioError').innerText = '';
+        }
+
+        function queueBell(name) {
+            bellQueue.push(name);
+            playQueuedBells();
+        }
+
+        function playQueuedBells() {
+            if (activeBellSource || bellQueue.length === 0 || !bellAudioBuffers) return;
+            if (!audioContext || audioContext.state !== 'running') {
+                resumeAudioContext();
+                return;
+            }
+            const name = bellQueue.shift();
+            const source = audioContext.createBufferSource();
+            source.buffer = bellAudioBuffers[name];
+            source.connect(audioContext.destination);
+            activeBellSource = source;
+            source.addEventListener('ended', () => {
+                if (activeBellSource !== source) return;
+                activeBellSource = null;
+                playQueuedBells();
+            }, { once: true });
+            try {
+                source.start(0, 0, bellAudioDurations[name]);
+            } catch (error) {
+                activeBellSource = null;
+                reportBellAudioError(error);
+                playQueuedBells();
+            }
+        }
+
+        function stopQueuedBells() {
+            bellQueue = [];
+            if (activeBellSource) {
+                const source = activeBellSource;
+                activeBellSource = null;
+                source.onended = null;
+                source.stop();
+            }
         }
 
         function startPreparation() {
@@ -550,8 +667,7 @@
         function startMeditation() {
             isPreparing = false;
             if (document.getElementById('startBell').checked) {
-                startSound.currentTime = 0;
-                startSound.play();
+                queueBell('oneRing');
             }
             beginMeditation();
         }
@@ -600,14 +716,13 @@
 
         function abortTimer() {
             clearInterval(timerInterval);
-            startSound.pause();
-            startSound.currentTime = 0;
-            document.getElementById('endSound').pause();
+            stopQueuedBells();
             resetTimer(true);
         }
 
         function resetTimer(goToSettings = false) {
             clearInterval(timerInterval);
+            stopQueuedBells();
             isPaused = false;
             isPreparing = false;
             preparationRemainingMs = 0;
@@ -615,9 +730,6 @@
             meditationStartedAt = 0;
             elapsedBeforePause = 0;
             nextBellIndex = 0;
-            intervalBellQueue = 0;
-            bellIsPlaying = false;
-            endBellPending = false;
             updateTimer(totalSeconds);
             renderTimeline(0);
 
@@ -652,9 +764,11 @@
                     elapsed,
                     nextBellIndex
                 );
-                intervalBellQueue += crossedBells.bellCount;
+                for (let index = 0; index < crossedBells.bellCount; index++) {
+                    bellQueue.push('oneRing');
+                }
                 nextBellIndex = crossedBells.nextBellIndex;
-                playQueuedIntervalBells();
+                playQueuedBells();
                 const remaining = totalSeconds - elapsed;
                 updateTimer(Math.max(0, remaining));
                 renderTimeline(elapsed);
@@ -665,44 +779,8 @@
             }, 200);
         }
 
-        function playQueuedIntervalBells() {
-            if (bellIsPlaying) return;
-            if (intervalBellQueue > 0) {
-                bellIsPlaying = true;
-                intervalBellQueue--;
-                startSound.currentTime = 0;
-                const playback = startSound.play();
-                if (playback) {
-                    playback.catch(error => {
-                        bellIsPlaying = false;
-                        console.error('Unable to play interval bell:', error);
-                        playQueuedIntervalBells();
-                    });
-                }
-                return;
-            }
-            if (endBellPending) {
-                endBellPending = false;
-                if (document.getElementById('endBell').checked) {
-                    const endSound = document.getElementById('endSound');
-                    endSound.currentTime = 0;
-                    endSound.play();
-                } else {
-                    bellIsPlaying = true;
-                    startSound.currentTime = 0;
-                    startSound.play();
-                }
-            }
-        }
-
-        startSound.addEventListener('ended', () => {
-            bellIsPlaying = false;
-            playQueuedIntervalBells();
-        });
-
         function endMeditation() {
-            endBellPending = true;
-            playQueuedIntervalBells();
+            queueBell(document.getElementById('endBell').checked ? 'threeRings' : 'oneRing');
             document.getElementById('timerDisplay').classList.add('hidden');
             document.getElementById('settings').classList.remove('hidden');
         }
