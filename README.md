@@ -24,7 +24,7 @@ Displayed decimal values are rounded to one decimal place; whole numbers are sho
 
 ## Keyboard shortcuts
 
-While the settings are visible, press `Enter` to start, `+`/`-` to add or remove a section, `←`/`→` to subtract or add one minute, and `↑`/`↓` to add or subtract ten minutes. Digits set the duration; consecutive digits typed within one second append to the current number (`1`, `2`, `3` sets 123 minutes). A leading `0` sets half a minute. `Space` pauses or resumes both the beginning countdown and meditation; `Esc` aborts. Shortcuts are ignored while typing in form fields.
+While the settings are visible, press `Enter` to start, `+`/`-` to add or remove a section, `←`/`→` to subtract or add one minute, and `↑`/`↓` to add or subtract ten minutes. Digits set the duration; consecutive digits typed within one second append to the current number (`1`, `2`, `3` sets 123 minutes). A leading `0` sets half a minute. `Space` pauses or resumes both the beginning countdown and meditation; `Esc` aborts. Shortcuts are ignored while typing in form fields. A new bell interrupts any bell still ringing.
 
 ## Testing
 

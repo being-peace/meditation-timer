@@ -20,5 +20,5 @@ The tests use Node's built-in test runner and need no installed dependencies.
 - Press `Enter` to start, `+`/`-` to change the section count, `Left`/`Right` to change duration by one minute, and `Up`/`Down` to change it by ten minutes. Enter digits in a quick sequence to set a multi-digit duration; verify a leading `0` sets half a minute. Confirm shortcuts do not interfere with typing in fields.
 - Start a multi-section session, pause and resume, and confirm elapsed time is preserved.
 - Verify `Space` pauses and resumes both the beginning countdown and meditation, with the button label tracking the state; verify `Esc` aborts and returns to settings.
-- On iPhone Safari, tap Start and verify the first beginning bell and subsequent interval and ending bells play without interruptions. Confirm the meditation action buttons stay on one row and their keyboard hints are hidden on mobile.
+- On iPhone Safari, tap Start and verify the first beginning bell and subsequent interval and ending bells play without interruptions. Confirm a new bell cuts off any previous ring. Confirm the meditation action buttons stay on one row and their keyboard hints are hidden on mobile.
 - Simulate or wait through a background-tab wake that crosses multiple section boundaries; confirm all missed interval bells are played and the section statuses update.
